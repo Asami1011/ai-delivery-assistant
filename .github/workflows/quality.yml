@@ -1,0 +1,93 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker build -t quality-backend ./backend
+      - run: docker run --rm --network none quality-backend sh -ec 'touch .env && php artisan test'
+      - run: docker run --rm --network none quality-backend vendor/bin/pint --test
+      - run: docker run --rm --network none quality-backend vendor/bin/phpstan analyse --no-progress
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8300/api
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_FRONTEND_PORT: 3300
+      E2E_BACKEND_PORT: 8300
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: docker compose -p quality-e2e -f compose.e2e.yml up -d --build
+      - run: |
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8300/api/health
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3300/ > /dev/null
+      - run: npm run test:e2e
+        working-directory: frontend
+      - if: always()
+        run: docker compose -p quality-e2e -f compose.e2e.yml down
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tracked paths and public documents
+        run: node scripts/check-public-files.mjs
+      - name: Scan Git history
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 git --redact=100 --log-opts="HEAD" /repo > /dev/null 2>&1 \
+            || { echo "Secret scan failed. Inspect masked results locally."; exit 1; }

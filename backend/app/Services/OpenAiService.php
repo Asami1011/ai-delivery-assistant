@@ -218,7 +218,7 @@ class OpenAiService
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function fieldValue(array $data, string $key, string $default): string
     {

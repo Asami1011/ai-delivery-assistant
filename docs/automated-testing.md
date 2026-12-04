@@ -47,7 +47,7 @@ docker compose -p $testProject -f compose.e2e.yml stop
 
 ## developの統合プレビュー
 
-統合プレビューは develop の専用Worktreeで起動する。上記の手順でプロジェクト名に ai-delivery-develop-preview、Frontendポートに 3400、Backendポートに 8400 を指定する。アプリを開く前に Backend の /api/health が応答することを確認する。プレビューには別のテストDBとデモ応答を使う。develop の更新を反映する際は、専用Worktreeを対象コミットに更新してからイメージを再ビルドする。
+統合プレビューは develop の専用Worktreeで起動する。上記の手順でプロジェクト名に ai-delivery-develop-preview、Frontendポートに 3400、Backendポートに 8400 を指定する。ブラウザで `http://localhost:3400/` を開く前に、`http://localhost:8400/api/health` が `status: ok` を返すことを確認する。プレビューには別のテストDBとデモ応答を使う。develop の更新を反映する際は、専用Worktreeを対象コミットに更新してからイメージを再ビルドする。
 
 ## 公開前検査
 

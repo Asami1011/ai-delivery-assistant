@@ -1,6 +1,8 @@
 name: AI Review publisher
 
 on:
+  issue_comment:
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       pr:
@@ -19,10 +21,11 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  checks: read
 
 jobs:
   dry-run:
-    if: github.ref == 'refs/heads/main' && !inputs.publish
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,12 +35,20 @@ jobs:
       - run: node scripts/ai-review-gate.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pr }}
+          PR_NUMBER: ${{ inputs.pr || github.event.issue.number }}
           EXPECTED_SHA: ${{ inputs.head_sha }}
           PUBLISH: 'false'
 
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.publish
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      github.event.comment.user.id == 199175422 &&
+      github.event.comment.performed_via_github_app.id == 1144995))
+    concurrency:
+      group: ai-review-publish-${{ inputs.pr || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: ai-review-gate
@@ -48,7 +59,7 @@ jobs:
       - run: node scripts/ai-review-gate.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pr }}
+          PR_NUMBER: ${{ inputs.pr || github.event.issue.number }}
           EXPECTED_SHA: ${{ inputs.head_sha }}
           PUBLISH: 'true'
           REVIEW_GATE_APP_ID: ${{ vars.REVIEW_GATE_APP_ID }}

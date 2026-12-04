@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateReview } from "./ai-review-gate.mjs";
+import { evaluateReview, isAutoPublishCandidate, shouldPublishReviewCheck } from "./ai-review-gate.mjs";
 
 const sha = "a".repeat(40);
 const review = {
@@ -36,4 +36,34 @@ test("rejects old, incomplete, ambiguous and malformed results", () => {
 test("requires review when findings or inconsistent fields are present", () => {
   assert.equal(evaluateReview([summary({ ...review, has_any_findings: true })], sha), "requires_review");
   assert.equal(evaluateReview([summary({ ...review, has_unresolved_findings: null })], sha), "requires_review");
+});
+
+test("automatic publication is restricted to same-repo develop PRs reserved by the owner", () => {
+  const candidate = {
+    state: "open",
+    draft: false,
+    base: { ref: "develop" },
+    head: { ref: "codex/docs-update", repo: { full_name: "Asami1011/ai-delivery-assistant" } },
+    auto_merge: { enabled_by: { id: 67726524 } },
+  };
+  assert.equal(isAutoPublishCandidate(candidate), true);
+  for (const rejected of [
+    { base: { ref: "main" } },
+    { head: { ref: "codex/docs-update", repo: { full_name: "outside/fork" } } },
+    { head: { ...candidate.head, ref: "feature/normal" } },
+    { auto_merge: null },
+    { auto_merge: { enabled_by: { id: 42 } } },
+    { state: "closed" },
+    { draft: true },
+  ]) {
+    assert.equal(isAutoPublishCandidate({ ...candidate, ...rejected }), false);
+  }
+});
+
+test("invalidates a prior success when review verification is lost", () => {
+  assert.equal(shouldPublishReviewCheck("unverified", true), true);
+  assert.equal(shouldPublishReviewCheck("unverified", false), false);
+  assert.equal(shouldPublishReviewCheck("passed", true), false);
+  assert.equal(shouldPublishReviewCheck("passed", false), true);
+  assert.equal(shouldPublishReviewCheck("requires_review", true), true);
 });

@@ -95,22 +95,58 @@ function assertEligible(pr, sha) {
   }
 }
 
+export function isAutoPublishCandidate(pr) {
+  return pr.state === "open" && !pr.draft && pr.base.ref === "develop" &&
+    pr.head.repo?.full_name === repository && pr.head.ref.startsWith("codex/") &&
+    pr.auto_merge?.enabled_by?.id === 67726524;
+}
+
+export function shouldPublishReviewCheck(result, previousSuccess) {
+  if (result === "unverified") return previousSuccess;
+  if (result === "passed") return !previousSuccess;
+  return true;
+}
+
+async function findPublishedCheck(base, sha, token, appId) {
+  const checks = await github(base + "/commits/" + sha + "/check-runs?check_name=AI%20Review&filter=latest", token);
+  return checks.check_runs.find((check) => check.app?.id === Number(appId) &&
+    check.head_sha === sha && Number.isSafeInteger(check.id));
+}
+
 async function run() {
-  const { GITHUB_REPOSITORY, GITHUB_REF, GITHUB_TOKEN, PR_NUMBER, EXPECTED_SHA,
+  const { GITHUB_REPOSITORY, GITHUB_REF, GITHUB_EVENT_NAME, GITHUB_TOKEN, PR_NUMBER, EXPECTED_SHA,
     PUBLISH, REVIEW_GATE_APP_ID, REVIEW_GATE_PRIVATE_KEY } = process.env;
+  const automatic = GITHUB_EVENT_NAME === "issue_comment";
 
   if (GITHUB_REPOSITORY !== repository || GITHUB_REF !== "refs/heads/main" ||
-    !GITHUB_TOKEN || !/^[1-9][0-9]*$/.test(PR_NUMBER ?? "") ||
-    !/^[0-9a-f]{40}$/.test(EXPECTED_SHA ?? "")) {
+    !GITHUB_TOKEN || !/^[1-9][0-9]*$/.test(PR_NUMBER ?? "")) {
     throw new Error("Run from trusted main with a pull request number and exact head SHA.");
   }
 
   const base = "/repos/" + repository;
   const prPath = base + "/pulls/" + PR_NUMBER;
-  assertEligible(await github(prPath, GITHUB_TOKEN), EXPECTED_SHA);
+  const pr = await github(prPath, GITHUB_TOKEN);
+  if (automatic && !isAutoPublishCandidate(pr)) {
+    console.log("Automatic publishing is not enabled for this pull request.");
+    return;
+  }
+
+  const sha = automatic ? pr.head.sha : EXPECTED_SHA;
+  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("Invalid pull request head SHA.");
+  assertEligible(pr, sha);
 
   const comments = await issueComments(base + "/issues/" + PR_NUMBER, GITHUB_TOKEN);
-  const result = evaluateReview(comments, EXPECTED_SHA);
+  const result = evaluateReview(comments, sha);
+  const previousCheck = PUBLISH === "true"
+    ? await findPublishedCheck(base, sha, GITHUB_TOKEN, REVIEW_GATE_APP_ID) : undefined;
+  if (automatic) {
+    const previousSuccess = previousCheck?.status === "completed" && previousCheck.conclusion === "success";
+    if (!shouldPublishReviewCheck(result, previousSuccess)) {
+      console.log(result === "passed" ? "AI Review is already published for this commit."
+        : "Waiting for a verified review of the current commit.");
+      return;
+    }
+  }
   if (PUBLISH !== "true") {
     console.log("AI Review dry run: " + result);
     if (result !== "passed") process.exitCode = 1;
@@ -124,15 +160,21 @@ async function run() {
     body: { repositories: ["ai-delivery-assistant"], permissions: { checks: "write" } },
   });
 
-  assertEligible(await github(prPath, GITHUB_TOKEN), EXPECTED_SHA);
+  const current = await github(prPath, GITHUB_TOKEN);
+  assertEligible(current, sha);
+  if (automatic && !isAutoPublishCandidate(current)) {
+    console.log("Automatic publishing is no longer enabled for this pull request.");
+    return;
+  }
   const latest = await issueComments(base + "/issues/" + PR_NUMBER, GITHUB_TOKEN);
-  const latestResult = evaluateReview(latest, EXPECTED_SHA);
+  const latestResult = evaluateReview(latest, sha);
   const passed = result === "passed" && latestResult === "passed";
-  await github(base + "/check-runs", access.token, {
-    method: "POST",
+  const checkPath = base + "/check-runs" + (previousCheck ? "/" + previousCheck.id : "");
+  await github(checkPath, access.token, {
+    method: previousCheck ? "PATCH" : "POST",
     body: {
       name: "AI Review",
-      head_sha: EXPECTED_SHA,
+      ...(previousCheck ? {} : { head_sha: sha }),
       status: "completed",
       conclusion: passed ? "success" : "failure",
       output: {

@@ -1,0 +1,55 @@
+name: AI Review publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open pull request targeting develop
+        required: true
+        type: string
+      head_sha:
+        description: Exact 40-character pull request head SHA
+        required: true
+        type: string
+      publish:
+        description: Publish an AI Review check to GitHub
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  dry-run:
+    if: github.ref == 'refs/heads/main' && !inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/ai-review-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+          PUBLISH: 'false'
+
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ai-review-gate
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/ai-review-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+          PUBLISH: 'true'
+          REVIEW_GATE_APP_ID: ${{ vars.REVIEW_GATE_APP_ID }}
+          REVIEW_GATE_PRIVATE_KEY: ${{ secrets.REVIEW_GATE_PRIVATE_KEY }}

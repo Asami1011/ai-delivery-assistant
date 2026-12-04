@@ -101,10 +101,16 @@ export function isAutoPublishCandidate(pr) {
     pr.auto_merge?.enabled_by?.id === 67726524;
 }
 
-async function hasPublishedSuccess(base, sha, token, appId) {
+export function shouldPublishReviewCheck(result, previousSuccess) {
+  if (result === "unverified") return previousSuccess;
+  if (result === "passed") return !previousSuccess;
+  return true;
+}
+
+async function findPublishedCheck(base, sha, token, appId) {
   const checks = await github(base + "/commits/" + sha + "/check-runs?check_name=AI%20Review&filter=latest", token);
-  return checks.check_runs.some((check) => check.app?.id === Number(appId) &&
-    check.head_sha === sha && check.status === "completed" && check.conclusion === "success");
+  return checks.check_runs.find((check) => check.app?.id === Number(appId) &&
+    check.head_sha === sha && Number.isSafeInteger(check.id));
 }
 
 async function run() {
@@ -131,14 +137,15 @@ async function run() {
 
   const comments = await issueComments(base + "/issues/" + PR_NUMBER, GITHUB_TOKEN);
   const result = evaluateReview(comments, sha);
-  if (automatic && result === "unverified") {
-    console.log("Waiting for a verified review of the current commit.");
-    return;
-  }
-  if (automatic && result === "passed" &&
-    await hasPublishedSuccess(base, sha, GITHUB_TOKEN, REVIEW_GATE_APP_ID)) {
-    console.log("AI Review is already published for this commit.");
-    return;
+  const previousCheck = PUBLISH === "true"
+    ? await findPublishedCheck(base, sha, GITHUB_TOKEN, REVIEW_GATE_APP_ID) : undefined;
+  if (automatic) {
+    const previousSuccess = previousCheck?.status === "completed" && previousCheck.conclusion === "success";
+    if (!shouldPublishReviewCheck(result, previousSuccess)) {
+      console.log(result === "passed" ? "AI Review is already published for this commit."
+        : "Waiting for a verified review of the current commit.");
+      return;
+    }
   }
   if (PUBLISH !== "true") {
     console.log("AI Review dry run: " + result);
@@ -162,11 +169,12 @@ async function run() {
   const latest = await issueComments(base + "/issues/" + PR_NUMBER, GITHUB_TOKEN);
   const latestResult = evaluateReview(latest, sha);
   const passed = result === "passed" && latestResult === "passed";
-  await github(base + "/check-runs", access.token, {
-    method: "POST",
+  const checkPath = base + "/check-runs" + (previousCheck ? "/" + previousCheck.id : "");
+  await github(checkPath, access.token, {
+    method: previousCheck ? "PATCH" : "POST",
     body: {
       name: "AI Review",
-      head_sha: sha,
+      ...(previousCheck ? {} : { head_sha: sha }),
       status: "completed",
       conclusion: passed ? "success" : "failure",
       output: {

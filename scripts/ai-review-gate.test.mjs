@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateReview, isAutoPublishCandidate } from "./ai-review-gate.mjs";
+import { evaluateReview, isAutoPublishCandidate, shouldPublishReviewCheck } from "./ai-review-gate.mjs";
 
 const sha = "a".repeat(40);
 const review = {
@@ -58,4 +58,12 @@ test("automatic publication is restricted to same-repo develop PRs reserved by t
   ]) {
     assert.equal(isAutoPublishCandidate({ ...candidate, ...rejected }), false);
   }
+});
+
+test("invalidates a prior success when review verification is lost", () => {
+  assert.equal(shouldPublishReviewCheck("unverified", true), true);
+  assert.equal(shouldPublishReviewCheck("unverified", false), false);
+  assert.equal(shouldPublishReviewCheck("passed", true), false);
+  assert.equal(shouldPublishReviewCheck("passed", false), true);
+  assert.equal(shouldPublishReviewCheck("requires_review", true), true);
 });

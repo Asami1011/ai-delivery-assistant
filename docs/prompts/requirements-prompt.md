@@ -24,7 +24,7 @@ AI要件定義機能で利用するプロンプト仕様を定義する。
 
 ## 入力データ
 
-フォーム仕様は [requirements-form.md](C:\Users\asami\projects\ai-delivery-assistant\docs\forms\requirements-form.md) を参照する。
+フォーム仕様は [requirements-form.md](../forms/requirements-form.md) を参照する。
 
 AIへ渡す入力JSONの想定:
 

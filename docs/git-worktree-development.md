@@ -2,9 +2,9 @@
 
 ## Canonical Source
 
-このドキュメントの正本は `C:\Users\asami\projects\ai-delivery-assistant-common\docs\git-worktree-development.md` とする。
+このドキュメントの正本は `$env:PROJECTS_ROOT\ai-delivery-assistant-common\docs\git-worktree-development.md` とする。
 
-Codexは可能であればワークスペースを `C:\Users\asami\projects` として開始し、各Worktreeと `ai-delivery-assistant-common` を同じ作業コンテキストで参照すること。
+Codexは可能であればワークスペースを `$env:PROJECTS_ROOT` として開始し、各Worktreeと `ai-delivery-assistant-common` を同じ作業コンテキストで参照すること。
 
 ワークスペースが単一repo配下で始まっている場合でも、実装前に共通repo側の正本を確認し、対象機能のWorktree、ブランチ、DB方針をそちらに合わせること。
 
@@ -91,11 +91,11 @@ docker compose --env-file .env.worktree ps
 ## Recommended Worktree Layout
 
 ```text
-C:\Users\asami\projects\ai-delivery-assistant              feature/requirements-ai
-C:\Users\asami\projects\ai-delivery-assistant-task         feature/task-breakdown-ai
-C:\Users\asami\projects\ai-delivery-assistant-review       feature/review-ai
-C:\Users\asami\projects\ai-delivery-assistant-common       feature/common-foundation
-C:\Users\asami\projects\ai-delivery-assistant-main         main
+$env:PROJECTS_ROOT\ai-delivery-assistant              feature/requirements-ai
+$env:PROJECTS_ROOT\ai-delivery-assistant-task         feature/task-breakdown-ai
+$env:PROJECTS_ROOT\ai-delivery-assistant-review       feature/review-ai
+$env:PROJECTS_ROOT\ai-delivery-assistant-common       feature/common-foundation
+$env:PROJECTS_ROOT\ai-delivery-assistant-main         main
 ```
 
 例:
@@ -135,17 +135,17 @@ Codexが今後追加開発用のWorktreeを作るときは、このrepoに追加
 推奨は、共通機能ブランチを先にmainへmergeし、各機能ブランチがmainを取り込む方法。
 
 ```powershell
-git -C C:\Users\asami\projects\ai-delivery-assistant-common push origin feature/common-foundation
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-common push origin feature/common-foundation
 
-git -C C:\Users\asami\projects\ai-delivery-assistant-task fetch origin
-git -C C:\Users\asami\projects\ai-delivery-assistant-task merge origin/main
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-task fetch origin
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-task merge origin/main
 ```
 
 mainへmergeする前に各機能で先行利用したい場合は、各機能ブランチへ共通機能ブランチを取り込む。
 
 ```powershell
-git -C C:\Users\asami\projects\ai-delivery-assistant-task fetch origin
-git -C C:\Users\asami\projects\ai-delivery-assistant-task merge origin/feature/common-foundation
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-task fetch origin
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-task merge origin/feature/common-foundation
 ```
 
 ただし、この方法は後でmainへmergeするときの履歴やコンフリクトが複雑になりやすい。急ぎで必要な場合だけ使う。
@@ -559,9 +559,9 @@ Git Worktreeを知らないユーザー向けの前提は以下。
 統合確認例:
 
 ```powershell
-git -C C:\Users\asami\projects\ai-delivery-assistant-main pull
-docker compose --env-file C:\Users\asami\projects\ai-delivery-assistant-main\.env.worktree up -d --force-recreate
-docker compose --env-file C:\Users\asami\projects\ai-delivery-assistant-main\.env.worktree exec backend php artisan migrate
+git -C $env:PROJECTS_ROOT\ai-delivery-assistant-main pull
+docker compose --env-file $env:PROJECTS_ROOT\ai-delivery-assistant-main\.env.worktree up -d --force-recreate
+docker compose --env-file $env:PROJECTS_ROOT\ai-delivery-assistant-main\.env.worktree exec backend php artisan migrate
 ```
 
 ## Pull Request Naming
@@ -579,4 +579,4 @@ PRタイトルは日本語で付けることを基本とする。
 
 この運用では、複数Worktreeで同時にコードを書くことはできるが、Dockerでの画面確認は1つずつ行う。
 
-複数機能を同時にブラウザで開いて比較したい場合は、別project名、別ポート、別DBを使う必要がある。ただし、このプロジェクトではDocker環境を1つに保つ方針を優先する。
+分離したE2E環境で並行に検証する場合は、[自動検証手順](automated-testing.md)に従い、プロジェクト名とポートを分ける。ただし、このプロジェクトではDocker環境を1つに保つ方針を優先する。

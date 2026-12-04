@@ -31,5 +31,4 @@ class GenerateAiRequest extends FormRequest
             'input' => ['required', 'string', 'max:20000'],
         ];
     }
-
 }

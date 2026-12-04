@@ -4,3 +4,9 @@ npm-debug.log
 .env
 .env.*
 !.env.example
+.next-build
+coverage
+playwright-report
+test-results
+blob-report
+*.tsbuildinfo

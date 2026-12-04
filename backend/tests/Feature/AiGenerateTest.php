@@ -11,6 +11,7 @@ class AiGenerateTest extends TestCase
     public function test_returns_a_demo_response_when_openai_api_key_is_not_configured(): void
     {
         Config::set('services.openai.api_key', null);
+        Http::preventStrayRequests();
 
         $response = $this->postJson('/api/ai/generate', [
             'feature' => 'requirements',
@@ -50,6 +51,30 @@ class AiGenerateTest extends TestCase
         $this->assertStringContainsString('## 機能要件', $outputMarkdown);
         $this->assertStringContainsString('## 非機能要件', $outputMarkdown);
         $this->assertStringContainsString('## 未確定事項', $outputMarkdown);
+    }
+
+    public function test_other_ai_features_use_demo_without_external_requests(): void
+    {
+        Config::set('services.openai.api_key', null);
+        Http::preventStrayRequests();
+
+        foreach (['task_breakdown', 'code_review', 'business_improvement'] as $feature) {
+            $response = $this->postJson('/api/ai/generate', [
+                'feature' => $feature,
+                'input' => 'Example project',
+            ])->assertOk()
+                ->assertJsonPath('data.feature', $feature)
+                ->assertJsonPath('data.mode', 'demo');
+
+            $this->assertNotEmpty($response->json('data.output_markdown'));
+        }
+    }
+
+    public function test_health_check_reports_api_readiness(): void
+    {
+        $this->getJson('/api/health')
+            ->assertOk()
+            ->assertJsonPath('status', 'ok');
     }
 
     public function test_validates_feature_and_input(): void
